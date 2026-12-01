@@ -1,0 +1,53 @@
+name: Verify Live Windows Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 12 * * *'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install minisign
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq jq minisign
+
+      - name: Verify live download.royalemind.com checksum and Ed25519 signature
+        run: |
+          set -euo pipefail
+          curl -fsSL https://download.royalemind.com/latest.json -o latest.json
+          curl -fsSL https://download.royalemind.com/RoyaleMind-Setup.exe.sha256 -o expected.sha256
+
+          VERSION=$(jq -r '.version' latest.json)
+          URL=$(jq -r '.platforms["windows-x86_64"].url' latest.json)
+          echo "Published version: $VERSION"
+          echo "Published URL: $URL"
+
+          case "$URL" in
+            https://download.royalemind.com/*) ;;
+            *) echo "Unexpected download host: $URL" >&2; exit 1 ;;
+          esac
+
+          curl -fsSL "$URL" -o versioned-setup.exe
+          curl -fsSL "https://download.royalemind.com/RoyaleMind-Setup.exe?v=$VERSION" -o RoyaleMind-Setup.exe
+
+          EXPECTED=$(awk '{print tolower($1)}' expected.sha256)
+          ACTUAL_LATEST=$(sha256sum RoyaleMind-Setup.exe | awk '{print tolower($1)}')
+          ACTUAL_VERSIONED=$(sha256sum versioned-setup.exe | awk '{print tolower($1)}')
+
+          echo "Expected SHA-256:  $EXPECTED"
+          echo "Setup.exe SHA-256: $ACTUAL_LATEST"
+          echo "Versioned SHA-256: $ACTUAL_VERSIONED"
+
+          test "$EXPECTED" = "$ACTUAL_LATEST"
+          test "$EXPECTED" = "$ACTUAL_VERSIONED"
+
+          jq -r '.platforms["windows-x86_64"].signature' latest.json | base64 -d > versioned-setup.exe.minisig
+          minisign -Vm versioned-setup.exe -p keys/updater.pub -x versioned-setup.exe.minisig
+          echo "Verified RoyaleMind v$VERSION (SHA-256 + Ed25519 minisign OK)."
