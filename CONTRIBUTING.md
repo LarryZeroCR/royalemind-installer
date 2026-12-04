@@ -10,7 +10,11 @@ closed-source and is not in this repo.
 2. Make a branch: `git switch -c short-description`.
 3. Make your change, then test it on Windows (see below).
 4. Push to your fork and open a pull request against `main`. Fill in the PR template.
-5. The **PR checks** workflow runs automatically. A maintainer reviews every PR before it is merged.
+5. Two checks run on every PR, and both must pass before it can be merged:
+   - **checks**: the automatic tests (script parsing, lint, config). They start within a few minutes.
+   - **ai-review**: an automated first-pass code review, posted as a comment on your PR within about an hour.
+     If it says "changes needed", push a fix to the same branch and it reviews the new version.
+6. A maintainer makes the final call and merges.
 
 Keep each PR to one change; small PRs get reviewed fastest.
 
